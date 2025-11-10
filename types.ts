@@ -107,3 +107,24 @@ export interface Task {
   assignedUserId?: string;
   notes?: Note[];
 }
+
+export enum TransactionType {
+    Income = 'دخل',
+    Expense = 'مصروف',
+}
+
+export interface Transaction {
+    id: string;
+    description: string;
+    amount: number;
+    date: string; // ISO String
+    type: TransactionType;
+    department: Department;
+}
+
+export interface Budget {
+    id: string;
+    year: number;
+    department: Department | 'General';
+    amount: number;
+}

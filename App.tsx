@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Task, Priority, TaskStatus, Department, Project, ProjectType, YemeniGovernorate, ProjectStatus, User, Note } from './types';
+import { Task, Priority, TaskStatus, Department, Project, ProjectType, YemeniGovernorate, ProjectStatus, User, Note, Transaction, Budget, TransactionType } from './types';
 import TaskModal from './components/TaskModal';
 import { PlusIcon, SettingsIcon } from './components/icons';
 import Dashboard from './components/Dashboard';
@@ -12,11 +12,13 @@ import ProjectBoard from './components/ProjectBoard';
 import ProjectModal from './components/ProjectModal';
 import ExportDropdown from './components/ExportDropdown';
 import { tajawalFontBase64 } from './services/tajawalFont';
+import FinanceDashboard from './components/FinanceDashboard';
+import TransactionModal from './components/TransactionModal';
 
 // Make jsPDF and autoTable available globally from window
 declare const jspdf: any;
 
-type View = 'dashboard' | 'board' | 'projects' | 'ai';
+type View = 'dashboard' | 'board' | 'projects' | 'ai' | 'finance';
 
 const initialUsers: User[] = [
     { id: 'user-1', name: 'علي محمد' },
@@ -41,6 +43,20 @@ const initialTasks: Task[] = [
 
 const initialDepartments: Department[] = ['المالية', 'التسويق', 'الموارد البشرية', 'الهندسة', 'المبيعات', 'العمليات'];
 
+const initialBudgets: Budget[] = [
+    { id: 'budget-1', year: new Date().getFullYear(), department: 'General', amount: 500000 },
+    { id: 'budget-2', year: new Date().getFullYear(), department: 'التسويق', amount: 75000 },
+    { id: 'budget-3', year: new Date().getFullYear(), department: 'الهندسة', amount: 120000 },
+];
+
+const initialTransactions: Transaction[] = [
+    { id: 'tran-1', description: 'منحة من مؤسسة الأمل', amount: 250000, date: new Date(new Date().setDate(new Date().getDate() - 60)).toISOString().split('T')[0], type: TransactionType.Income, department: 'المالية'},
+    { id: 'tran-2', description: 'رواتب الموظفين (شهر يناير)', amount: 80000, date: new Date(new Date().setDate(new Date().getDate() - 50)).toISOString().split('T')[0], type: TransactionType.Expense, department: 'الموارد البشرية'},
+    { id: 'tran-3', description: 'تكاليف استضافة الخوادم', amount: 15000, date: new Date(new Date().setDate(new Date().getDate() - 40)).toISOString().split('T')[0], type: TransactionType.Expense, department: 'الهندسة'},
+    { id: 'tran-4', description: 'حملة إعلانية لمنتج Q4', amount: 30000, date: new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0], type: TransactionType.Expense, department: 'التسويق'},
+    { id: 'tran-5', description: 'تبرعات عامة', amount: 50000, date: new Date(new Date().setDate(new Date().getDate() - 10)).toISOString().split('T')[0], type: TransactionType.Income, department: 'المالية'},
+];
+
 
 const App: React.FC = () => {
     const [tasks, setTasks] = useState<Task[]>(() => {
@@ -62,6 +78,17 @@ const App: React.FC = () => {
         const saved = localStorage.getItem('users');
         return saved ? JSON.parse(saved) : initialUsers;
     });
+    
+    const [budgets, setBudgets] = useState<Budget[]>(() => {
+        const saved = localStorage.getItem('budgets');
+        return saved ? JSON.parse(saved) : initialBudgets;
+    });
+
+    const [transactions, setTransactions] = useState<Transaction[]>(() => {
+        const saved = localStorage.getItem('transactions');
+        return saved ? JSON.parse(saved) : initialTransactions;
+    });
+
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [taskToEdit, setTaskToEdit] = useState<Task | null>(null);
@@ -79,6 +106,7 @@ const App: React.FC = () => {
     const [isDepartmentModalOpen, setIsDepartmentModalOpen] = useState(false);
     const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
     const [projectToEdit, setProjectToEdit] = useState<Project | null>(null);
+    const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
 
 
     // State for search and filters
@@ -106,6 +134,14 @@ const App: React.FC = () => {
     useEffect(() => {
         localStorage.setItem('users', JSON.stringify(users));
     }, [users]);
+
+    useEffect(() => {
+        localStorage.setItem('budgets', JSON.stringify(budgets));
+    }, [budgets]);
+    
+    useEffect(() => {
+        localStorage.setItem('transactions', JSON.stringify(transactions));
+    }, [transactions]);
 
 
     // Effect for handling notifications
@@ -291,7 +327,7 @@ const App: React.FC = () => {
         setIsConfirmModalOpen(true);
     };
 
-
+    // Department Handlers
     const handleAddDepartment = (departmentName: string) => {
         setDepartments(prev => [...prev, departmentName]);
     };
@@ -304,6 +340,16 @@ const App: React.FC = () => {
         setDepartments(prev => prev.filter(dep => dep !== departmentName));
     };
     
+    // Transaction Handlers
+    const handleSaveTransaction = (transactionData: Omit<Transaction, 'id'>) => {
+        const newTransaction: Transaction = {
+            ...transactionData,
+            id: `tran-${Date.now()}`
+        };
+        setTransactions(prev => [newTransaction, ...prev]);
+    };
+
+
     // --- EXPORT FUNCTIONS ---
 
     const generatePdf = (title: string, head: any[], body: any[], fileName: string) => {
@@ -344,11 +390,12 @@ const App: React.FC = () => {
         });
         doc.save(fileName);
     };
+    
+    const escapeCSV = (field: any) => `"${String(field || '').replace(/"/g, '""')}"`;
 
     const handleExportTasksCSV = () => {
         if (filteredTasks.length === 0) return;
         const headers = ['العنوان', 'الوصف', 'القسم', 'المشروع', 'المسؤول', 'الأولوية', 'تاريخ الاستحقاق', 'الحالة'];
-        const escapeCSV = (field: any) => `"${String(field || '').replace(/"/g, '""')}"`;
         const csvRows = [
             headers.join(','),
             ...filteredTasks.map(task => [
@@ -388,7 +435,6 @@ const App: React.FC = () => {
     const handleExportProjectsCSV = () => {
         if (projects.length === 0) return;
         const headers = ['الاسم', 'الوصف', 'نوع المشروع', 'المحافظة', 'الحالة', 'إجمالي المهام', 'المهام المكتملة', 'نسبة الإنجاز'];
-        const escapeCSV = (field: any) => `"${String(field || '').replace(/"/g, '""')}"`;
         const csvRows = [
             headers.join(','),
             ...projects.map(project => {
@@ -435,6 +481,47 @@ const App: React.FC = () => {
         generatePdf('تقرير المشاريع', head, body, `projects-report-${new Date().toISOString().split('T')[0]}.pdf`);
     };
 
+    const handleExportTransactionsCSV = () => {
+        if (transactions.length === 0) return;
+        const headers = ['التاريخ', 'الوصف', 'القسم', 'النوع', 'المبلغ'];
+        const csvRows = [
+            headers.join(','),
+            ...transactions.map(t => [
+                escapeCSV(t.date),
+                escapeCSV(t.description),
+                escapeCSV(t.department),
+                escapeCSV(t.type),
+                escapeCSV(t.amount),
+            ].join(','))
+        ].join('\n');
+        const blob = new Blob(['\uFEFF' + csvRows], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `transactions-export-${new Date().toISOString().split('T')[0]}.csv`;
+        link.click();
+    };
+
+    const handleExportTransactionsPDF = () => {
+        if (transactions.length === 0) return;
+        const head = [['المبلغ', 'النوع', 'القسم', 'الوصف', 'التاريخ']];
+        const body = transactions.map(t => [
+            t.amount.toLocaleString('ar-EG', { style: 'currency', currency: 'YER' }),
+            t.type,
+            t.department,
+            t.description,
+            t.date,
+        ]);
+        generatePdf('تقرير المعاملات المالية', head, body, `transactions-report-${new Date().toISOString().split('T')[0]}.pdf`);
+    };
+
+    const exportConfig = {
+        dashboard: { onExportCSV: handleExportTasksCSV, onExportPDF: handleExportTasksPDF },
+        board: { onExportCSV: handleExportTasksCSV, onExportPDF: handleExportTasksPDF },
+        projects: { onExportCSV: handleExportProjectsCSV, onExportPDF: handleExportProjectsPDF },
+        finance: { onExportCSV: handleExportTransactionsCSV, onExportPDF: handleExportTransactionsPDF },
+        ai: null,
+    };
+
     const renderView = () => {
         switch (currentView) {
             case 'dashboard':
@@ -442,7 +529,9 @@ const App: React.FC = () => {
             case 'board':
                 return <TaskBoard tasks={filteredTasks} users={users} onEdit={handleEditTask} onDelete={handleDeleteTask} onStatusChange={handleStatusChange} />;
             case 'projects':
-                return <ProjectBoard projects={projects} tasks={tasks} onAddProject={handleAddProject} onEditProject={handleEditProject} onDeleteProject={handleDeleteProject} onExportProjectsCSV={handleExportProjectsCSV} onExportProjectsPDF={handleExportProjectsPDF} />;
+                return <ProjectBoard projects={projects} tasks={tasks} onAddProject={handleAddProject} onEditProject={handleEditProject} onDeleteProject={handleDeleteProject} />;
+            case 'finance':
+                return <FinanceDashboard budgets={budgets} transactions={transactions} onAddTransaction={() => setIsTransactionModalOpen(true)} departments={departments} />;
             case 'ai':
                 return <AIAssistant tasks={tasks} departments={departments} />; // AI assistant should see all tasks
             default:
@@ -469,9 +558,15 @@ const App: React.FC = () => {
                             <NavButton view="dashboard" label="لوحة التحكم" />
                             <NavButton view="board" label="لوحة المهام" />
                             <NavButton view="projects" label="المشاريع" />
+                            <NavButton view="finance" label="المالية" />
                             <NavButton view="ai" label="مساعد AI" />
                         </nav>
-                         <ExportDropdown onExportCSV={handleExportTasksCSV} onExportPDF={handleExportTasksPDF} />
+                        {exportConfig[currentView] && (
+                            <ExportDropdown
+                                onExportCSV={exportConfig[currentView]!.onExportCSV}
+                                onExportPDF={exportConfig[currentView]!.onExportPDF}
+                            />
+                        )}
                         <button
                             onClick={() => setIsDepartmentModalOpen(true)}
                             className="p-2 bg-gray-800 rounded-lg text-gray-300 hover:bg-gray-700 hover:text-white transition-colors"
@@ -514,6 +609,13 @@ const App: React.FC = () => {
                     departments={departments}
                     projects={projects}
                     users={users}
+                />
+
+                <TransactionModal
+                    isOpen={isTransactionModalOpen}
+                    onClose={() => setIsTransactionModalOpen(false)}
+                    onSave={handleSaveTransaction}
+                    departments={departments}
                 />
 
                 <ConfirmationModal

@@ -1,9 +1,7 @@
-
 import React from 'react';
 import { Project, Task } from '../types';
 import ProjectCard from './ProjectCard';
 import { PlusIcon } from './icons';
-import ExportDropdown from './ExportDropdown';
 
 interface ProjectBoardProps {
   projects: Project[];
@@ -11,17 +9,14 @@ interface ProjectBoardProps {
   onEditProject: (project: Project) => void;
   onDeleteProject: (id: string) => void;
   onAddProject: () => void;
-  onExportProjectsCSV: () => void;
-  onExportProjectsPDF: () => void;
 }
 
-const ProjectBoard: React.FC<ProjectBoardProps> = ({ projects, tasks, onEditProject, onDeleteProject, onAddProject, onExportProjectsCSV, onExportProjectsPDF }) => {
+const ProjectBoard: React.FC<ProjectBoardProps> = ({ projects, tasks, onEditProject, onDeleteProject, onAddProject }) => {
   return (
     <div>
         <div className="flex justify-between items-center mb-6">
             <h2 className="text-2xl font-bold text-white">لوحة المشاريع</h2>
             <div className="flex items-center gap-2">
-                <ExportDropdown onExportCSV={onExportProjectsCSV} onExportPDF={onExportProjectsPDF} />
                 <button 
                     onClick={onAddProject}
                     className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded transition-colors"
